@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EMBERVALE — Survive the Ashen Wilds</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1026;
+    font-family: "Trebuchet MS", "Segoe UI", Verdana, sans-serif; }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #hud { position: fixed; inset: 0; pointer-events: none; color: #f3e9d2; z-index: 5; }
+  .hidden { display: none !important; }
+
+  /* Soft dark corners so the HUD text reads over bright sky. */
+  #vignette { position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,0.30) 100%); }
+  #vignette.night { background: radial-gradient(ellipse at center, transparent 48%, rgba(2,4,18,0.50) 100%); }
+  #damageFlash { position: absolute; inset: 0; pointer-events: none; opacity: 0;
+    background: radial-gradient(ellipse at center, transparent 40%, rgba(200,20,20,0.55) 100%);
+    transition: opacity 0.35s ease-out; }
+
+  /* Top-left survival bars. */
+  #topLeft { position: absolute; top: 14px; left: 14px; width: 325px;
+    background: rgba(12,16,10,0.55); border: 2px solid rgba(214,178,110,0.55); border-radius: 10px;
+    padding: 10px 12px 8px; backdrop-filter: blur(2px); }
+  .barRow { display: flex; align-items: center; gap: 7px; margin: 3px 0; }
+  .barIcon { width: 22px; text-align: center; font-size: 15px; }
+  .bar { flex: 1; height: 13px; background: rgba(0,0,0,0.6); border: 1px solid rgba(255,255,255,0.25); border-radius: 7px; overflow: hidden; }
+  .fill { height: 100%; border-radius: 6px; transition: width 0.25s ease; }
+  .fill.hp { background: linear-gradient(#ff6b5e, #c22a1e); }
+  .fill.hunger { background: linear-gradient(#ffb347, #d97b16); }
+  .fill.thirst { background: linear-gradient(#5ec8f2, #1e7fc2); }
+  .fill.stamina { background: linear-gradient(#b6f26d, #5da22a); }
+  .fill.warmth { background: linear-gradient(#ff9a3d, #e2481e); }
+  .fill.low { animation: pulse 0.8s infinite alternate; }
+  @keyframes pulse { from { filter: brightness(1); } to { filter: brightness(1.8); } }
+  .barNum { width: 30px; text-align: right; font-weight: bold; font-size: 13px; text-shadow: 0 1px 2px #000; }
+  #invLine { margin-top: 7px; font-size: 13px; font-weight: bold; color: #ffd98a; text-shadow: 0 1px 2px #000; }
+
+  /* Top-center clock + weather. */
+  #topCenter { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); text-align: center; }
+  #clock { font-size: 21px; font-weight: bold; letter-spacing: 1px; color: #fff3d6;
+    text-shadow: 0 2px 4px #000, 0 0 14px rgba(255,200,90,0.35); }
+  #weather { font-size: 14px; margin-top: 2px; color: #dfe9ff; text-shadow: 0 1px 3px #000; }
+  #weather.danger { color: #ffb3a0; font-weight: bold; }
+
+  /* Top-right quests. */
+  #topRight { position: absolute; top: 14px; right: 14px; width: 340px; text-align: right;
+    background: rgba(12,16,10,0.55); border: 2px solid rgba(214,178,110,0.55); border-radius: 10px;
+    padding: 10px 12px; backdrop-filter: blur(2px); }
+  #questTitle { font-size: 15px; font-weight: bold; letter-spacing: 2px; color: #ffd98a; margin-bottom: 5px; }
+  .quest { font-size: 13.5px; line-height: 1.45; color: #f3e9d2; text-shadow: 0 1px 2px #000; }
+  .quest.done { color: #9fd68a; text-decoration: line-through; opacity: 0.75; }
+
+  /* Crosshair + contextual prompt. */
+  #crosshair { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    font-size: 22px; color: rgba(255,255,255,0.85); text-shadow: 0 0 4px #000; }
+  #prompt { position: absolute; left: 50%; top: 57%; transform: translateX(-50%);
+    font-size: 17px; font-weight: bold; color: #ffe9b0; text-shadow: 0 2px 4px #000; }
+
+  /* Toasts. */
+  #toasts { position: absolute; left: 14px; bottom: 118px; display: flex; flex-direction: column; gap: 6px; max-width: 430px; }
+  .toast { background: rgba(12,16,10,0.78); border: 1px solid rgba(214,178,110,0.6); border-radius: 8px;
+    padding: 7px 12px; font-size: 14.5px; font-weight: bold; color: #ffe9b0; text-shadow: 0 1px 2px #000;
+    transition: opacity 0.6s; }
+  .toast.fade { opacity: 0; }
+
+  /* Hotbar. */
+  #hotbar { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; gap: 8px; }
+  .slot { width: 74px; height: 66px; position: relative; text-align: center;
+    background: rgba(12,16,10,0.62); border: 2px solid rgba(214,178,110,0.5); border-radius: 9px; }
+  .slot.active { border-color: #ffd25e; background: rgba(80,60,10,0.75); box-shadow: 0 0 12px rgba(255,210,94,0.5); }
+  .slotKey { position: absolute; top: 2px; left: 5px; font-size: 11px; font-weight: bold; color: #ffd98a; }
+  .slotIcon { font-size: 23px; margin-top: 9px; line-height: 1; }
+  .slotName { font-size: 10.5px; font-weight: bold; color: #f3e9d2; margin-top: 2px; }
+  .slotCount { position: absolute; top: 2px; right: 6px; font-size: 12px; font-weight: bold; color: #b6f26d; }
+
+  #hint { position: absolute; left: 50%; bottom: 92px; transform: translateX(-50%);
+    font-size: 12.5px; color: rgba(243,233,210,0.85); text-shadow: 0 1px 3px #000; white-space: nowrap; }
+
+  /* Graphics quality toggle (also key G). */
+  #qualitybtn { position: absolute; right: 14px; bottom: 16px; pointer-events: auto; cursor: pointer;
+    background: rgba(12,16,10,0.62); border: 2px solid rgba(214,178,110,0.5); border-radius: 9px;
+    color: #ffd98a; font: bold 13px "Trebuchet MS", "Segoe UI", Verdana, sans-serif; padding: 8px 12px; }
+  #qualitybtn:hover { border-color: #ffd25e; background: rgba(80,60,10,0.75); }
+
+  /* Craft menu: docked left so the camp stays visible on the right. */
+  #craftMenu { position: absolute; left: 16px; top: 50%; transform: translateY(-50%);
+    width: 580px; background: rgba(16,14,8,0.92); border: 3px solid #d6b26e; border-radius: 14px;
+    padding: 18px 20px; pointer-events: none; }
+  .panelTitle { font-size: 20px; font-weight: bold; letter-spacing: 2px; color: #ffd98a; margin-bottom: 10px; text-align: center; }
+  .craftRow { display: grid; grid-template-columns: 30px 150px 170px 1fr; gap: 8px; align-items: center;
+    padding: 7px 6px; border-bottom: 1px solid rgba(214,178,110,0.25); font-size: 14.5px; }
+  .craftRow.cant { opacity: 0.45; }
+  .craftKey { font-weight: bold; color: #ffd25e; font-size: 17px; text-align: center;
+    border: 1px solid #d6b26e; border-radius: 5px; padding: 1px 0; }
+  .craftName { font-weight: bold; }
+  .craftCost { color: #b6f26d; font-size: 13.5px; }
+  .craftDesc { color: #d8cdb2; font-size: 13px; }
+  .panelFoot { margin-top: 10px; text-align: center; font-size: 13px; color: #cbbd97; }
+
+  /* Title / pause / game over screens. */
+  #titleScreen, #pauseScreen, #overScreen { position: absolute; inset: 0; display: flex;
+    flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    background: radial-gradient(ellipse at center, rgba(5,8,20,0.25) 0%, rgba(5,8,20,0.78) 100%); }
+  .gameTitle { font-size: 74px; font-weight: bold; letter-spacing: 10px; color: #ffb347;
+    text-shadow: 0 4px 0 #7a2e00, 0 8px 24px rgba(0,0,0,0.9); }
+  .gameTitle.small { font-size: 52px; letter-spacing: 6px; }
+  .gameSub { font-size: 22px; letter-spacing: 5px; color: #f3e9d2; margin-top: 4px; text-shadow: 0 2px 6px #000; }
+  .gameDesc { font-size: 17px; line-height: 1.6; color: #e8dcbd; margin-top: 22px; text-shadow: 0 2px 4px #000; max-width: 640px; }
+  .gameStart { margin-top: 30px; font-size: 19px; font-weight: bold; color: #ffd25e;
+    animation: pulse 1.1s infinite alternate; text-shadow: 0 2px 6px #000; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Embervale: a 3D survival game. Gather by day, build before dark, survive the wolves at night."></canvas>
+<p id="status" role="status" aria-live="polite"></p>
+<div id="hud"></div>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+<!-- AAA effects (UMD, window.NeonViceEffects / window.NeonVicePost). Classic scripts:
+     they only read window.THREE lazily at create-time; main.js sets it first. -->
+<script src="./effects/post.js"></script>
+<script src="./effects/rain.js"></script>
+<script src="./effects/godrays.js"></script>
+<script src="./effects/wet.js"></script>
+<script src="./effects/caustics.js"></script>
+<script src="./effects/cloth.js"></script>
+<script src="./effects/splash.js"></script>
+<script src="./effects/ragdoll.js"></script>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
